@@ -63,7 +63,7 @@ function mins(ms){ const m = Math.floor((Date.now() - ms) / 60000); return m < 1
 
 // upload to the repo's inputs/ folder, with a real progress bar
 $('up').onclick = () => {
-  const f = $('vf').files[0], tk = $('tk').value.trim(), msg = $('upmsg');
+  const f = $('vf').files[0], tk = $('tk').value.replace(/[^A-Za-z0-9_]/g, ''), msg = $('upmsg');
   if (!f || !tk) { msg.textContent = 'ویڈیو اور ٹوکن دونوں دیں۔'; return; }
   if (f.size > 45 * 1024 * 1024) { msg.textContent = 'فائل 45 MB سے بڑی ہے، چھوٹی کریں۔'; return; }
   $('up').disabled = true; $('upbar').style.width = '0%';
