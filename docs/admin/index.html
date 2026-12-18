@@ -33,6 +33,7 @@ label.chk{display:flex;gap:8px;align-items:center;font-size:14px;color:#9bb3d1}
     <button id="clr" class="alt" type="button">ٹوکن صاف کریں</button>
     <label class="chk"><input type="checkbox" id="rem" style="width:auto"> اس فون پر ٹوکن یاد رکھیں</label>
     <button id="up">اپلوڈ کریں</button>
+    <button id="chk" class="alt" type="button">ٹوکن ٹیسٹ</button>
     <div class="bar"><div id="upbar"></div></div>
     <div id="upmsg" class="meta"></div>
   </div>
@@ -101,6 +102,13 @@ $('up').onclick = () => {
   r.readAsDataURL(f);
 };
 
+$('chk').onclick = () => {
+  const t = $('tk').value.replace(/[^A-Za-z0-9_]/g, ''), m = $('upmsg');
+  m.className = 'meta'; m.textContent = 'جانچ ہو رہی ہے…';
+  fetch('https://api.github.com/user', { headers: { Authorization: 'Bearer ' + t, Accept: 'application/vnd.github+json' } })
+    .then(r => r.json().then(j => { m.textContent = 'لمبائی ' + t.length + ' | آخری ' + t.slice(-6) + ' | جواب: ' + (j.login || j.message); }))
+    .catch(e => { m.textContent = 'نیٹ ورک ایرر: ' + e; });
+};
 function renderPending(){
   const box = $('pending');
   if (!pending.length) { box.innerHTML = '<div class="empty">کوئی ویڈیو پروسیس نہیں ہو رہی۔</div>'; return; }
