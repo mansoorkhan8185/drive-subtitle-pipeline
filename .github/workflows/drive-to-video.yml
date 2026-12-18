@@ -1,0 +1,52 @@
+name: Drive videos to subtitled MP4
+
+on:
+  schedule:
+    - cron: "0 */3 * * *"      # every 3 hours
+  workflow_dispatch: {}        # also run by hand
+
+jobs:
+  process:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-noto-core
+          sudo -v ; curl -fsSL https://rclone.org/install.sh | sudo bash
+          pip install faster-whisper
+
+      - name: Google Drive access
+        env:
+          RCLONE_CONF: ${{ secrets.RCLONE_CONF }}
+        run: |
+          mkdir -p ~/.config/rclone
+          echo "$RCLONE_CONF" | base64 -d > ~/.config/rclone/rclone.conf
+
+      - name: Download new videos from the inbox
+        run: |
+          mkdir -p in
+          rclone copy gdrive:Jamaat-Videos/inbox in --include "*.mp4" --max-age 30d
+
+      - name: Make subtitled videos
+        env:
+          BRAND_TEXT: ${{ vars.BRAND_TEXT }}
+          CREDIT_TEXT: ${{ vars.CREDIT_TEXT }}
+          SUB_FONT: "Noto Nastaliq Urdu"
+          WHISPER_MODEL: "small"
+        run: python scripts/process.py
+
+      - name: Upload results to Drive and keep a copy on GitHub
+        if: always()
+        run: |
+          if ls out/*-subtitled.mp4 >/dev/null 2>&1; then
+            rclone copy out gdrive:Jamaat-Videos/done --include "*-subtitled.mp4"
+            rclone move in gdrive:Jamaat-Videos/processed --include "*.mp4" || true
+          fi
