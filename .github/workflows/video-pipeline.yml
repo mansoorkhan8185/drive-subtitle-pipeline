@@ -1,8 +1,9 @@
-name: Drive videos to subtitled MP4
+name: Process uploaded videos
 
 on:
-  schedule:
-    - cron: "0 */3 * * *"
+  push:
+    paths:
+      - "inputs/**"
   workflow_dispatch: {}
 
 permissions:
@@ -11,7 +12,7 @@ permissions:
 jobs:
   process:
     runs-on: ubuntu-latest
-    timeout-minutes: 300
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
 
@@ -23,20 +24,12 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y ffmpeg fonts-noto-core
-          sudo -v ; curl -fsSL https://rclone.org/install.sh | sudo bash
           pip install faster-whisper
 
-      - name: Google Drive access
-        env:
-          RCLONE_CONF: ${{ secrets.RCLONE_CONF }}
-        run: |
-          mkdir -p ~/.config/rclone
-          echo "$RCLONE_CONF" | base64 -d > ~/.config/rclone/rclone.conf
-
-      - name: Download new videos from the inbox
+      - name: Prepare inputs
         run: |
           mkdir -p in
-          rclone copy gdrive:inbox in --include "*.mp4" --max-age 30d
+          cp inputs/*.mp4 in/ 2>/dev/null || echo "no inputs"
 
       - name: Make subtitled videos
         env:
@@ -46,22 +39,20 @@ jobs:
           WHISPER_MODEL: "small"
         run: python scripts/process.py
 
-      - name: Publish to the admin page
-        run: python scripts/publish.py
-
-      - name: Move processed inputs out of the inbox
-        if: always()
+      - name: Publish to the admin page and clean up inputs
         run: |
-          rclone move in gdrive:processed --include "*.mp4" || true
+          python scripts/publish.py
+          rm -f inputs/*.mp4
 
-      - name: Commit published videos
+      - name: Commit results
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs
+          git add -A docs
+          git add -u inputs || true
           if git diff --cached --quiet; then
-            echo "nothing new to publish"
+            echo "nothing new"
           else
-            git commit -m "Publish subtitled videos"
+            git commit -m "Publish processed videos"
             git push
           fi

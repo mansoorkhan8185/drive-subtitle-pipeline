@@ -9,48 +9,90 @@
 body{margin:0;background:#0b1a2e;color:#e8f0fb;font:16px/1.7 "Noto Naskh Arabic",system-ui,sans-serif}
 .wrap{max-width:900px;margin:auto;padding:16px}
 h1{font-size:22px;margin:8px 0}
-input{width:100%;padding:10px;border-radius:10px;border:1px solid #1f3b60;background:#10243f;color:#e8f0fb;font:inherit}
-.card{background:#10243f;border:1px solid #1f3b60;border-radius:14px;padding:14px;margin:12px 0;display:flex;flex-direction:column;gap:8px}
+input{width:100%;padding:10px;border-radius:10px;border:1px solid #1f3b60;background:#10243f;color:#e8f0fb;font:inherit;box-sizing:border-box}
+.card{background:#10243f;border:1px solid #1f3b60;border-radius:14px;padding:14px;margin:12px 0;display:flex;flex-direction:column;gap:10px}
 .meta{color:#9bb3d1;font-size:14px}
 .btns{display:flex;gap:8px;flex-wrap:wrap}
 a.btn,button{background:#00E676;color:#04200f;border:0;border-radius:10px;padding:10px 14px;font:inherit;font-weight:700;text-decoration:none;cursor:pointer}
 button.alt{background:#1b3a63;color:#e8f0fb}
 video{width:100%;max-height:420px;background:#000;border-radius:10px}
 .empty{color:#9bb3d1;text-align:center;padding:30px}
+label.chk{display:flex;gap:8px;align-items:center;font-size:14px;color:#9bb3d1}
 </style>
 </head>
 <body>
 <div class="wrap">
+  <h1>ویڈیو اپلوڈ</h1>
+  <div class="card">
+    <input type="file" id="vf" accept="video/mp4,video/*">
+    <input type="password" id="tk" placeholder="GitHub ٹوکن (صرف اسی ریپو کے لیے)" autocomplete="off">
+    <label class="chk"><input type="checkbox" id="rem" style="width:auto"> اس فون پر ٹوکن یاد رکھیں</label>
+    <button id="up">اپلوڈ کریں</button>
+    <div id="upmsg" class="meta"></div>
+  </div>
+
   <h1>تیار شدہ ویڈیوز</h1>
   <input id="q" placeholder="نام سے تلاش کریں">
   <div id="list"></div>
 </div>
 <script>
-const list = document.getElementById('list');
+const OWNER = 'mansoorkhan8185', REPO = 'drive-subtitle-pipeline', BRANCH = 'main';
+const $ = id => document.getElementById(id);
+const list = $('list');
 let items = [];
-function render(filter){
-  const f = (filter||'').trim().toLowerCase();
+
+// remember the token only if the person asks for it
+const savedTk = localStorage.getItem('ghtoken');
+if (savedTk) { $('tk').value = savedTk; $('rem').checked = true; }
+
+$('up').onclick = async () => {
+  const msg = $('upmsg'), f = $('vf').files[0], tk = $('tk').value.trim();
+  if (!f || !tk) { msg.textContent = 'ویڈیو اور ٹوکن دونوں دیں۔'; return; }
+  if (f.size > 45 * 1024 * 1024) { msg.textContent = 'فائل 45 MB سے بڑی ہے، چھوٹی کریں۔'; return; }
+  msg.textContent = 'اپلوڈ ہو رہا ہے…';
+  const b64 = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result.split(',')[1]); r.onerror = rej; r.readAsDataURL(f); });
+  const safe = f.name.replace(/[^\w.\-]/g, '_');
+  const path = 'inputs/' + Date.now() + '_' + safe;
+  try {
+    const r = await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/contents/${path}`, {
+      method: 'PUT',
+      headers: { 'Authorization': 'Bearer ' + tk, 'Accept': 'application/vnd.github+json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: 'Upload video ' + safe, content: b64, branch: BRANCH })
+    });
+    const j = await r.json();
+    if (!r.ok) { msg.textContent = 'ناکام: ' + (j.message || r.status); return; }
+    $('rem').checked ? localStorage.setItem('ghtoken', tk) : localStorage.removeItem('ghtoken');
+    $('vf').value = '';
+    msg.textContent = 'اپلوڈ ہو گیا۔ پروسیسنگ شروع ہو گئی ہے، چند منٹ بعد صفحہ ری لوڈ کریں۔';
+  } catch (e) {
+    msg.textContent = 'کنکشن کا مسئلہ ہے، دوبارہ کوشش کریں۔';
+  }
+};
+
+function render(filter) {
+  const f = (filter || '').trim().toLowerCase();
   const shown = items.filter(i => !f || i.title.toLowerCase().includes(f));
-  if(!shown.length){ list.innerHTML = '<div class="empty">کوئی ویڈیو نہیں ملی۔</div>'; return; }
+  if (!shown.length) { list.innerHTML = '<div class="empty">ابھی کوئی ویڈیو نہیں۔</div>'; return; }
   list.innerHTML = '';
   shown.forEach(i => {
     const url = '../videos/' + encodeURI(i.file);
     const card = document.createElement('div'); card.className = 'card';
-    card.innerHTML = `<strong></strong><div class="meta"></div><video controls preload="none" src="${url}"></video>`;
+    card.innerHTML = '<strong></strong><div class="meta"></div><video controls preload="none"></video><div class="btns"></div>';
     card.querySelector('strong').textContent = i.title;
-    card.querySelector('.meta').textContent = `${i.added} · ${i.size_mb} MB`;
-    const row = document.createElement('div'); row.className = 'btns';
+    card.querySelector('.meta').textContent = i.added + ' · ' + i.size_mb + ' MB';
+    card.querySelector('video').src = url;
+    const row = card.querySelector('.btns');
     const dl = document.createElement('a'); dl.className = 'btn'; dl.href = url; dl.download = i.file; dl.textContent = 'ڈاؤن لوڈ';
     const cp = document.createElement('button'); cp.className = 'alt'; cp.textContent = 'لنک کاپی کریں';
-    cp.onclick = () => navigator.clipboard.writeText(location.origin + location.pathname.replace(/admin\/?$/,'') + 'videos/' + encodeURI(i.file)).then(()=>cp.textContent='کاپی ہو گیا');
-    row.append(dl, cp); card.append(row); list.append(card);
+    cp.onclick = () => navigator.clipboard.writeText(location.origin + location.pathname.replace(/admin\/?$/, '') + 'videos/' + encodeURI(i.file)).then(() => cp.textContent = 'کاپی ہو گیا');
+    row.append(dl, cp);
+    list.append(card);
   });
 }
-fetch('../videos/index.json', {cache:'no-store'})
-  .then(r => r.json())
-  .then(d => { items = d; render(''); })
+fetch('../videos/index.json', { cache: 'no-store' })
+  .then(r => r.json()).then(d => { items = d; render(''); })
   .catch(() => { list.innerHTML = '<div class="empty">فہرست لوڈ نہیں ہو سکی۔</div>'; });
-document.getElementById('q').addEventListener('input', e => render(e.target.value));
+$('q').addEventListener('input', e => render(e.target.value));
 </script>
 </body>
 </html>
