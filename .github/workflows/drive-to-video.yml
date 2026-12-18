@@ -2,8 +2,11 @@ name: Drive videos to subtitled MP4
 
 on:
   schedule:
-    - cron: "0 */3 * * *"      # every 3 hours
-  workflow_dispatch: {}        # also run by hand
+    - cron: "0 */3 * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
 
 jobs:
   process:
@@ -43,10 +46,22 @@ jobs:
           WHISPER_MODEL: "small"
         run: python scripts/process.py
 
-      - name: Upload results to Drive and keep a copy on GitHub
+      - name: Publish to the admin page
+        run: python scripts/publish.py
+
+      - name: Move processed inputs out of the inbox
         if: always()
         run: |
-          if ls out/*-subtitled.mp4 >/dev/null 2>&1; then
-            rclone copy out gdrive:done --include "*-subtitled.mp4"
-            rclone move in gdrive:processed --include "*.mp4" || true
+          rclone move in gdrive:processed --include "*.mp4" || true
+
+      - name: Commit published videos
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs
+          if git diff --cached --quiet; then
+            echo "nothing new to publish"
+          else
+            git commit -m "Publish subtitled videos"
+            git push
           fi
