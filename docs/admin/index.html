@@ -92,7 +92,7 @@ $('up').onclick = () => {
         msg.className = 'meta ok'; msg.textContent = 'محفوظ ہو گیا۔ نیچے پروسیسنگ کی حالت دیکھیں۔';
         renderPending(); 
       } else {
-        msg.className = 'meta warn'; msg.textContent = 'ناکام: ' + (j.message || x.status);
+        msg.className = 'meta warn'; msg.textContent = 'ناکام: ' + (j.message || x.status) + ' | ٹوکن کی لمبائی ' + tk.length + '، شروع ' + tk.slice(0,4);
       }
     };
     x.onerror = () => { $('up').disabled = false; msg.className = 'meta warn'; msg.textContent = 'کنکشن کا مسئلہ ہے، دوبارہ کوشش کریں۔'; };
