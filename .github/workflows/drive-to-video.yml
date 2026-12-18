@@ -33,7 +33,7 @@ jobs:
       - name: Download new videos from the inbox
         run: |
           mkdir -p in
-          rclone copy gdrive:Jamaat-Videos/inbox in --include "*.mp4" --max-age 30d
+          rclone copy gdrive:inbox in --include "*.mp4" --max-age 30d
 
       - name: Make subtitled videos
         env:
@@ -47,6 +47,6 @@ jobs:
         if: always()
         run: |
           if ls out/*-subtitled.mp4 >/dev/null 2>&1; then
-            rclone copy out gdrive:Jamaat-Videos/done --include "*-subtitled.mp4"
-            rclone move in gdrive:Jamaat-Videos/processed --include "*.mp4" || true
+            rclone copy out gdrive:done --include "*-subtitled.mp4"
+            rclone move in gdrive:processed --include "*.mp4" || true
           fi
