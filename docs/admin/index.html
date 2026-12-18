@@ -30,6 +30,7 @@ label.chk{display:flex;gap:8px;align-items:center;font-size:14px;color:#9bb3d1}
   <div class="card">
     <input type="file" id="vf" accept="video/mp4,video/*">
     <input type="password" id="tk" placeholder="GitHub ٹوکن" autocomplete="off">
+    <button id="clr" class="alt" type="button">ٹوکن صاف کریں</button>
     <label class="chk"><input type="checkbox" id="rem" style="width:auto"> اس فون پر ٹوکن یاد رکھیں</label>
     <button id="up">اپلوڈ کریں</button>
     <div class="bar"><div id="upbar"></div></div>
@@ -53,6 +54,10 @@ let pending = JSON.parse(localStorage.getItem('pending') || '[]');   // [{file, 
 
 const savedTk = localStorage.getItem('ghtoken');
 if (savedTk) { $('tk').value = savedTk; $('rem').checked = true; }
+function saveTk(){ if ($('rem').checked && $('tk').value.trim()) localStorage.setItem('ghtoken', $('tk').value.trim()); else if (!$('rem').checked) localStorage.removeItem('ghtoken'); }
+$('tk').addEventListener('input', saveTk);
+$('rem').addEventListener('change', saveTk);
+$('clr').onclick = () => { $('tk').value = ''; localStorage.removeItem('ghtoken'); };
 
 function mins(ms){ const m = Math.floor((Date.now() - ms) / 60000); return m < 1 ? 'ابھی شروع ہوا' : m + ' منٹ سے جاری'; }
 
