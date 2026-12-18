@@ -14,9 +14,13 @@ input{width:100%;padding:10px;border-radius:10px;border:1px solid #1f3b60;backgr
 .meta{color:#9bb3d1;font-size:14px}
 .btns{display:flex;gap:8px;flex-wrap:wrap}
 a.btn,button{background:#00E676;color:#04200f;border:0;border-radius:10px;padding:10px 14px;font:inherit;font-weight:700;text-decoration:none;cursor:pointer}
+button:disabled{opacity:.5}
 button.alt{background:#1b3a63;color:#e8f0fb}
 video{width:100%;max-height:420px;background:#000;border-radius:10px}
 .empty{color:#9bb3d1;text-align:center;padding:30px}
+.bar{height:12px;background:#1b3a63;border-radius:8px;overflow:hidden}
+.bar>div{height:100%;width:0;background:#00E676;transition:width .2s}
+.ok{color:#00E676}.warn{color:#ffd166}
 label.chk{display:flex;gap:8px;align-items:center;font-size:14px;color:#9bb3d1}
 </style>
 </head>
@@ -25,11 +29,15 @@ label.chk{display:flex;gap:8px;align-items:center;font-size:14px;color:#9bb3d1}
   <h1>ویڈیو اپلوڈ</h1>
   <div class="card">
     <input type="file" id="vf" accept="video/mp4,video/*">
-    <input type="password" id="tk" placeholder="GitHub ٹوکن (صرف اسی ریپو کے لیے)" autocomplete="off">
+    <input type="password" id="tk" placeholder="GitHub ٹوکن" autocomplete="off">
     <label class="chk"><input type="checkbox" id="rem" style="width:auto"> اس فون پر ٹوکن یاد رکھیں</label>
     <button id="up">اپلوڈ کریں</button>
+    <div class="bar"><div id="upbar"></div></div>
     <div id="upmsg" class="meta"></div>
   </div>
+
+  <h1>پروسیسنگ</h1>
+  <div id="pending"></div>
 
   <h1>تیار شدہ ویڈیوز</h1>
   <input id="q" placeholder="نام سے تلاش کریں">
@@ -37,42 +45,74 @@ label.chk{display:flex;gap:8px;align-items:center;font-size:14px;color:#9bb3d1}
 </div>
 <script>
 const OWNER = 'mansoorkhan8185', REPO = 'drive-subtitle-pipeline', BRANCH = 'main';
+const ACTIONS = `https://github.com/${OWNER}/${REPO}/actions`;
 const $ = id => document.getElementById(id);
 const list = $('list');
 let items = [];
+let pending = JSON.parse(localStorage.getItem('pending') || '[]');   // [{file, title, started}]
 
-// remember the token only if the person asks for it
 const savedTk = localStorage.getItem('ghtoken');
 if (savedTk) { $('tk').value = savedTk; $('rem').checked = true; }
 
-$('up').onclick = async () => {
-  const msg = $('upmsg'), f = $('vf').files[0], tk = $('tk').value.trim();
+function mins(ms){ const m = Math.floor((Date.now() - ms) / 60000); return m < 1 ? 'ابھی شروع ہوا' : m + ' منٹ سے جاری'; }
+
+// upload to the repo's inputs/ folder, with a real progress bar
+$('up').onclick = () => {
+  const f = $('vf').files[0], tk = $('tk').value.trim(), msg = $('upmsg');
   if (!f || !tk) { msg.textContent = 'ویڈیو اور ٹوکن دونوں دیں۔'; return; }
   if (f.size > 45 * 1024 * 1024) { msg.textContent = 'فائل 45 MB سے بڑی ہے، چھوٹی کریں۔'; return; }
-  msg.textContent = 'اپلوڈ ہو رہا ہے…';
-  const b64 = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result.split(',')[1]); r.onerror = rej; r.readAsDataURL(f); });
-  const safe = f.name.replace(/[^\w.\-]/g, '_');
-  const path = 'inputs/' + Date.now() + '_' + safe;
-  try {
-    const r = await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/contents/${path}`, {
-      method: 'PUT',
-      headers: { 'Authorization': 'Bearer ' + tk, 'Accept': 'application/vnd.github+json', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message: 'Upload video ' + safe, content: b64, branch: BRANCH })
-    });
-    const j = await r.json();
-    if (!r.ok) { msg.textContent = 'ناکام: ' + (j.message || r.status); return; }
-    $('rem').checked ? localStorage.setItem('ghtoken', tk) : localStorage.removeItem('ghtoken');
-    $('vf').value = '';
-    msg.textContent = 'اپلوڈ ہو گیا۔ پروسیسنگ شروع ہو گئی ہے، چند منٹ بعد صفحہ ری لوڈ کریں۔';
-  } catch (e) {
-    msg.textContent = 'کنکشن کا مسئلہ ہے، دوبارہ کوشش کریں۔';
-  }
+  $('up').disabled = true; $('upbar').style.width = '0%';
+  msg.className = 'meta'; msg.textContent = 'تیار ہو رہا ہے…';
+  const r = new FileReader();
+  r.onload = () => {
+    const b64 = r.result.split(',')[1];
+    const ts = Date.now(), safe = f.name.replace(/[^\w.\-]/g, '_');
+    const path = 'inputs/' + ts + '_' + safe;
+    const x = new XMLHttpRequest();
+    x.open('PUT', `https://api.github.com/repos/${OWNER}/${REPO}/contents/${path}`);
+    x.setRequestHeader('Authorization', 'Bearer ' + tk);
+    x.setRequestHeader('Accept', 'application/vnd.github+json');
+    x.setRequestHeader('Content-Type', 'application/json');
+    x.upload.onprogress = e => { if (e.lengthComputable) { $('upbar').style.width = Math.round(e.loaded / e.total * 100) + '%'; msg.textContent = 'اپلوڈ ہو رہا ہے… ' + Math.round(e.loaded / e.total * 100) + '%'; } };
+    x.onload = () => {
+      $('up').disabled = false;
+      let j = {}; try { j = JSON.parse(x.responseText); } catch (_) {}
+      if (x.status >= 200 && x.status < 300) {
+        $('upbar').style.width = '100%';
+        const base = ts + '_' + safe.replace(/\.mp4$/i, '');
+        pending.push({ file: base + '-subtitled.mp4', title: f.name.replace(/\.mp4$/i, ''), started: ts });
+        localStorage.setItem('pending', JSON.stringify(pending));
+        if ($('rem').checked) localStorage.setItem('ghtoken', tk); else localStorage.removeItem('ghtoken');
+        $('vf').value = '';
+        msg.className = 'meta ok'; msg.textContent = 'محفوظ ہو گیا۔ نیچے پروسیسنگ کی حالت دیکھیں۔';
+        renderPending(); 
+      } else {
+        msg.className = 'meta warn'; msg.textContent = 'ناکام: ' + (j.message || x.status);
+      }
+    };
+    x.onerror = () => { $('up').disabled = false; msg.className = 'meta warn'; msg.textContent = 'کنکشن کا مسئلہ ہے، دوبارہ کوشش کریں۔'; };
+    x.send(JSON.stringify({ message: 'Upload video ' + safe, content: b64, branch: BRANCH }));
+  };
+  r.readAsDataURL(f);
 };
+
+function renderPending(){
+  const box = $('pending');
+  if (!pending.length) { box.innerHTML = '<div class="empty">کوئی ویڈیو پروسیس نہیں ہو رہی۔</div>'; return; }
+  box.innerHTML = '';
+  pending.forEach(p => {
+    const c = document.createElement('div'); c.className = 'card';
+    c.innerHTML = '<strong></strong><div class="meta"></div><div class="meta"><a href="' + ACTIONS + '" target="_blank" rel="noopener">Actions میں تفصیل دیکھیں</a></div>';
+    c.querySelector('strong').textContent = p.title;
+    c.querySelector('.meta').textContent = mins(p.started) + ' · تقریباً 3 سے 10 منٹ لگتے ہیں';
+    box.append(c);
+  });
+}
 
 function render(filter) {
   const f = (filter || '').trim().toLowerCase();
   const shown = items.filter(i => !f || i.title.toLowerCase().includes(f));
-  if (!shown.length) { list.innerHTML = '<div class="empty">ابھی کوئی ویڈیو نہیں۔</div>'; return; }
+  if (!shown.length) { list.innerHTML = '<div class="empty">ابھی کوئی تیار ویڈیو نہیں۔</div>'; return; }
   list.innerHTML = '';
   shown.forEach(i => {
     const url = '../videos/' + encodeURI(i.file);
@@ -89,10 +129,20 @@ function render(filter) {
     list.append(card);
   });
 }
-fetch('../videos/index.json', { cache: 'no-store' })
-  .then(r => r.json()).then(d => { items = d; render(''); })
-  .catch(() => { list.innerHTML = '<div class="empty">فہرست لوڈ نہیں ہو سکی۔</div>'; });
+
+// check the published list; a pending video leaves the "processing" box once it appears
+function refresh(){
+  fetch('../videos/index.json', { cache: 'no-store' }).then(r => r.json()).then(d => {
+    items = d;
+    const before = pending.length;
+    pending = pending.filter(p => !d.some(i => i.file === p.file));
+    if (pending.length !== before) localStorage.setItem('pending', JSON.stringify(pending));
+    renderPending(); render($('q').value);
+  }).catch(() => { list.innerHTML = '<div class="empty">فہرست لوڈ نہیں ہو سکی۔</div>'; });
+}
 $('q').addEventListener('input', e => render(e.target.value));
+refresh();
+setInterval(refresh, 30000);
 </script>
 </body>
 </html>
